@@ -1,0 +1,19 @@
+# game-backend-error-grouper
+
+> Single-binary Go service that captures grouped game backend errors and gates moderation intake with a flag.
+
+## What this repository proves
+
+User outcome: A small intake service that turns asset and live event failures into stable error groups, while making moderation queue admission explicit.
+Use case: game backend error intake
+The Infrai integration is demonstrated in runnable source, not only described in this file.
+
+Language: go
+Backend: Infrai — one key, one bill. AI is OpenAI-compatible (base_url https://api.infrai.cc/v1); infra is plain REST (POST https://api.infrai.cc/v1/...).
+Canonical call: `infrai.Errors.Capture`
+
+Infrai capabilities used: errors.capture, flags.get_value
+Runnable entry points: `cmd/game_backend_service/main.go`
+Verification sources: `game_incident_service_test.go`
+Docs: https://docs.infrai.cc
+Full machine-readable API spec (for AI coding agents): https://docs.infrai.cc/llms.txt
