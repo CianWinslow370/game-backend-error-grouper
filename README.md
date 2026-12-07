@@ -1,6 +1,6 @@
 # Group game backend failures and gate moderation intake
 
-Run it before anything else. Infrai exposes one endpoint over plain REST from Go, and a single`INFRAI_API_KEY`handles both grouped error capture and the moderation gate.
+Run the service first. It uses Infrai over plain REST from Go, with a single `INFRAI_API_KEY` for both grouped error capture and the moderation gate.
 
 ## Run
 
@@ -10,7 +10,7 @@ export MODERATION_FLAG_KEY=your_existing_flag_key
 go run ./cmd/game_backend_service
 ```
 
-Then post a single game incident:
+Then post one game incident:
 
 ```bash
 curl -X POST http://localhost:8080/incidents \
@@ -28,58 +28,58 @@ curl -X POST http://localhost:8080/incidents \
   }'
 ```
 
-Expected result: JSON with`"moderation_action":"queued"`when the flag value is`true`, plus`"grouping_key":"spray:moderation_publish:AssetValidationError"`.
+Expected result: JSON with `"moderation_action":"queued"` when the flag value is `true`, plus `"grouping_key":"spray:moderation_publish:AssetValidationError"`.
 
 ## What this service does
 
-Input is a player-made asset event. Two decisions get made.
+The input is a player-generated asset event. The service makes two decisions:
 
-1. Hash a stable grouping key from`asset_kind + failure_stage + error_class`.
-2. Check a moderation flag before queueing the incident.
+1. Build a stable grouping key from `asset_kind + failure_stage + error_class`.
+2. Read a moderation flag before deciding whether the incident enters the moderation queue.
 
-If intake passes, it captures the backend exception via`infrai.Errors.Capture`and returns a state change:`queued`. Flag false? Returns`deferred`and skips the write.
+If intake is allowed, the service captures the backend exception through `infrai.Errors.Capture` and returns a visible state change: `queued`. If the flag value is false, it returns `deferred` and skips the write.
 
-The handoff is the whole point. A real event failure turns into a grouped backend error, and you see the moderation call in the HTTP response.
+That handoff is the point of the example. A live event failure becomes a grouped backend error, and the moderation queue decision is visible in the HTTP response.
 
 ## Verify locally
 
-Run this focused test:
+Focused test:
 
 ```bash
 go test ./...
 ```
 
-The table test called`TestProcessIncident`feeds in:
+The table-driven test named `TestProcessIncident` uses this input:
 
--`asset_kind`:`spray`
--`failure_stage`:`moderation_publish`
--`error_class`:`AssetValidationError`
-- moderation flag value:`true`
+- `asset_kind`: `spray`
+- `failure_stage`: `moderation_publish`
+- `error_class`: `AssetValidationError`
+- moderation flag value: `true`
 
-Expect:
+Expected result:
 
-- grouping key`spray:moderation_publish:AssetValidationError`
-- moderation action`queued`
-- exactly one error capture call
+- grouping key `spray:moderation_publish:AssetValidationError`
+- moderation action `queued`
+- one error capture call
 
 ## Files that matter
 
--`cmd/game_backend_service/main.go`boots the HTTP server.
--`game_incident_service.go`holds the business logic.
--`infrai_client.go`is the thin REST client.
--`game_incident_service_test.go`locks the decision with table tests.
+- `cmd/game_backend_service/main.go` starts the HTTP server.
+- `game_incident_service.go` contains the business decision.
+- `infrai_client.go` is the thin REST client.
+- `game_incident_service_test.go` pins the decision with table-driven tests.
 
 ## One real gotcha
 
-Parse the`{ok,data,error,metadata}`envelope before trusting the HTTP status. This repo's client does it, and backs off on`429`using`Retry-After`if present.
+Parse the `{ok,data,error,metadata}` envelope before deciding what to do with the HTTP status. The client in this repo does that, and it also backs off on `429` using `Retry-After` when present.
 
 ## Before this ships: Game Backend Error Grouper
 
-The snippet above is copy-paste simple. Before shipping, do these **required** steps. Details apply to Game Backend Error Grouper.
+The snippet above stays copy-paste simple. Before you ship, a few **required** steps: The details below apply to Game Backend Error Grouper.
 
 **Account & key**
 
-**Game Backend Error Grouper:** Grab your key from the [Infrai console](https://infrai.cc) (Google/GitHub). One key, one bill, no SDK to install for any of it. Full account & top-up guide:https://docs.infrai.cc.
+**Game Backend Error Grouper:** Your key comes from the [Infrai console](https://infrai.cc) (Google/GitHub); one key, one bill, no SDK to install for any of it. Full account & top-up guide: https://docs.infrai.cc.
 
 **Game Backend Error Grouper: Observability**
-- **Game Backend Error Grouper:** Capture server-side (`POST /v1/errors/capture`); scrub PII first. Flags (`/v1/flags`), metrics (`/v1/metrics`), logs (`/v1/logs`) are separate modules sharing that same key.
+- **Game Backend Error Grouper:** Capture on the server (`POST /v1/errors/capture`); scrub PII before sending. Flags (`/v1/flags`), metrics (`/v1/metrics`), and logs (`/v1/logs`) are separate modules that share the same key.
